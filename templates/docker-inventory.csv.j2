@@ -1,0 +1,6 @@
+"host","container_name","state","image_reference","image_id","image_created","container_created","last_started"
+{% for host in docker_report_hosts | sort -%}
+{% for container in hostvars[host].docker_inventory_records | default([]) -%}
+"{{ host | replace('"', '""') }}","{{ container.name | replace('"', '""') }}","{{ container.state | replace('"', '""') }}","{{ container.image_reference | replace('"', '""') }}","{{ container.image_id | replace('"', '""') }}","{{ container.image_created | replace('"', '""') }}","{{ container.container_created | replace('"', '""') }}","{{ 'never' if container.started_at == '0001-01-01T00:00:00Z' else container.started_at | replace('"', '""') }}"
+{% endfor -%}
+{% endfor -%}

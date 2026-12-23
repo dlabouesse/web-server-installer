@@ -72,7 +72,9 @@ To check which Debian packages have upgrades available on a server, run:
 ansible-playbook -i hosts/{{domain}}/hosts.yml playbook.diagnose.yml
 ```
 
-The diagnosis refreshes apt metadata but does not install or remove packages. Terminal output includes each host's OS distribution and version, and prints each available upgrade with the installed and candidate package versions. It writes the complete inventory for all selected hosts to `package-inventory.csv` in the repository root, and also writes one `package-inventory-<hostname>.csv` file per host. The per-host filename uses the configured `hostname`, falling back to the system hostname. CSV files include the host's OS distribution and version, installed package version, and (when an upgrade is available) the candidate version. Each run overwrites the previous reports.
+The diagnosis refreshes apt metadata but does not install or remove packages. Terminal output includes each host's OS distribution and version, and prints each available package upgrade with its installed and candidate versions. It writes the complete package inventory for all selected hosts to `package-inventory.csv` in the repository root, plus one `package-inventory-<hostname>.csv` per host.
+
+The diagnosis also lists every Docker container, including stopped containers. It reports the container state, configured image reference/tag and image ID, image creation time, container creation time, and last start time. Docker records image creation metadata rather than a reliable source-build event time; containers that have never started are shown as `never`. The combined Docker inventory is written to `docker-inventory.csv`, with one `docker-inventory-<hostname>.csv` per host. Per-host report filenames use the configured `hostname`, falling back to the system hostname. Each run overwrites the previous reports.
 
 ### 3. Post-install phase
 - Update DKIM DNS records (if enabled, see [Optional DKIM support](#Optional-DKIM-support))

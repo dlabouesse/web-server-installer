@@ -3,3 +3,5 @@
 hosts
 /package-inventory.csv
 /package-inventory-*.csv
+/docker-inventory.csv
+/docker-inventory-*.csv

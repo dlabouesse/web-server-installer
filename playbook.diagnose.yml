@@ -50,14 +50,122 @@
         msg: "{{ inventory_hostname }} ({{ ansible_facts.distribution }} {{ ansible_facts.distribution_version }}): No package upgrades available."
       when: (package_upgrade_candidates | default({}) | length) == 0
 
+    - name: List all Docker container IDs
+      ansible.builtin.command:
+        argv:
+          - docker
+          - container
+          - ls
+          - --all
+          - --quiet
+          - --no-trunc
+      register: docker_container_ids
+      changed_when: false
+
+    - name: Initialize empty Docker inventory
+      ansible.builtin.set_fact:
+        docker_container_inspection_data: []
+        docker_image_inspection_data: []
+        docker_image_ids: []
+        docker_inventory_records: []
+      when: docker_container_ids.stdout_lines | length == 0
+
+    - name: Inspect all Docker containers
+      ansible.builtin.command:
+        argv: "{{ ['docker', 'container', 'inspect'] + docker_container_ids.stdout_lines }}"
+      register: docker_container_inspection
+      changed_when: false
+      when: docker_container_ids.stdout_lines | length > 0
+
+    - name: Parse Docker container inspection data
+      ansible.builtin.set_fact:
+        docker_container_inspection_data: "{{ docker_container_inspection.stdout | from_json }}"
+        docker_image_ids: "{{ docker_container_inspection.stdout | from_json | map(attribute='Image') | unique | list }}"
+      when: docker_container_ids.stdout_lines | length > 0
+
+    - name: Inspect Docker images used by containers
+      ansible.builtin.command:
+        argv: "{{ ['docker', 'image', 'inspect'] + docker_image_ids }}"
+      register: docker_image_inspection
+      changed_when: false
+      when: docker_image_ids | length > 0
+
+    - name: Parse Docker image inspection data
+      ansible.builtin.set_fact:
+        docker_image_inspection_data: "{{ docker_image_inspection.stdout | from_json }}"
+      when: docker_image_ids | length > 0
+
+    - name: Build Docker inventory records
+      ansible.builtin.set_fact:
+        docker_inventory_records: >-
+          {{ docker_inventory_records | default([]) + [{
+            'name': item.Name | regex_replace('^/', ''),
+            'state': item.State.Status,
+            'image_reference': item.Config.Image,
+            'image_id': item.Image,
+            'image_created': (docker_image_inspection_data | selectattr('Id', 'equalto', item.Image) | map(attribute='Created') | first),
+            'container_created': item.Created,
+            'started_at': item.State.StartedAt
+          }] }}
+      loop: "{{ docker_container_inspection_data | default([]) }}"
+      loop_control:
+        label: "{{ item.Name | regex_replace('^/', '') }}"
+
+    - name: Print Docker container inventory
+      ansible.builtin.debug:
+        msg: >-
+          {{ inventory_hostname }}: {{ item.name }} state={{ item.state }}
+          image={{ item.image_reference }} image_id={{ item.image_id }}
+          image_created={{ item.image_created }}
+          container_created={{ item.container_created }}
+          last_started={{ 'never' if item.started_at == '0001-01-01T00:00:00Z' else item.started_at }}
+      loop: "{{ docker_inventory_records }}"
+      loop_control:
+        label: "{{ item.name }}"
+      when: docker_inventory_records | length > 0
+
+    - name: Report when no Docker containers exist
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }}: No Docker containers found."
+      when: docker_inventory_records | length == 0
+
     - name: Save combined package inventory as CSV
       ansible.builtin.template:
         src: package-inventory.csv.j2
         dest: "{{ playbook_dir }}/package-inventory.csv"
         mode: "0644"
+      vars:
+        package_report_hosts: "{{ groups['all'] }}"
       delegate_to: localhost
       become: false
       run_once: true
+
+    - name: Save combined Docker inventory as CSV
+      ansible.builtin.template:
+        src: docker-inventory.csv.j2
+        dest: "{{ playbook_dir }}/docker-inventory.csv"
+        mode: "0644"
+      vars:
+        docker_report_hosts: "{{ groups['all'] }}"
+      delegate_to: localhost
+      become: false
+      run_once: true
+
+    - name: Save per-host Docker inventory as CSV
+      ansible.builtin.template:
+        src: docker-inventory.csv.j2
+        dest: >-
+          {{ playbook_dir }}/docker-inventory-{{
+            (hostvars[inventory_hostname].hostname
+             | default(hostvars[inventory_hostname].ansible_facts.hostname, true))
+            | regex_replace('[^A-Za-z0-9._-]', '_')
+          }}.csv
+        mode: "0644"
+      vars:
+        docker_report_hosts:
+          - "{{ inventory_hostname }}"
+      delegate_to: localhost
+      become: false
 
     - name: Save per-host package inventory as CSV
       ansible.builtin.template:
