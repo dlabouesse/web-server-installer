@@ -64,6 +64,16 @@ This phase connects to the server(s) as the specified user and uses your persona
 
 Run `ansible-playbook -i hosts/{{domain}}/hosts.yml playbook.yml` to run this phase.
 
+### Package diagnosis
+
+To check which Debian packages have upgrades available on a server, run:
+
+```sh
+ansible-playbook -i hosts/{{domain}}/hosts.yml playbook.diagnose.yml
+```
+
+The diagnosis refreshes apt metadata but does not install or remove packages. Terminal output includes each host's OS distribution and version, and prints each available upgrade with the installed and candidate package versions. It writes the complete inventory for all selected hosts to `package-inventory.csv` in the repository root, and also writes one `package-inventory-<hostname>.csv` file per host. The per-host filename uses the configured `hostname`, falling back to the system hostname. CSV files include the host's OS distribution and version, installed package version, and (when an upgrade is available) the candidate version. Each run overwrites the previous reports.
+
 ### 3. Post-install phase
 - Update DKIM DNS records (if enabled, see [Optional DKIM support](#Optional-DKIM-support))
 - Log in to Grafana with `admin/admin` credentials and change the password.

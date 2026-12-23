@@ -1,0 +1,10 @@
+"host","os_distribution","os_version","package","installed_version","candidate_version","upgrade_available"
+{% for host in (package_report_hosts | default(groups['all'])) | sort -%}
+{% set installed_packages = hostvars[host].ansible_facts.packages -%}
+{% set candidates = hostvars[host].package_upgrade_candidates | default({}) -%}
+{% for package, versions in installed_packages | dictsort -%}
+{% for installed in versions -%}
+"{{ host | replace('"', '""') }}","{{ hostvars[host].ansible_facts.distribution | replace('"', '""') }}","{{ hostvars[host].ansible_facts.distribution_version | replace('"', '""') }}","{{ package | replace('"', '""') }}","{{ installed.version | replace('"', '""') }}","{{ candidates.get(package, '') | replace('"', '""') }}","{{ 'yes' if package in candidates else 'no' }}"
+{% endfor -%}
+{% endfor -%}
+{% endfor -%}

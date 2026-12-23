@@ -1,3 +1,5 @@
 **/.DS_Store
 *.retry
 hosts
+/package-inventory.csv
+/package-inventory-*.csv

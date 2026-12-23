@@ -1,0 +1,76 @@
+---
+- name: Diagnose installed Debian package versions
+  hosts: all
+  become: true
+  vars:
+    apt_upgrade_line_pattern: '^[^/]+/\S+\s+\S+\s+\S+\s+\[upgradable from: [^]]+\]$'
+  tasks:
+    - name: Refresh apt package index
+      ansible.builtin.apt:
+        update_cache: true
+      changed_when: false
+
+    - name: Gather installed package versions
+      ansible.builtin.package_facts:
+        manager: apt
+
+    - name: List available package upgrades
+      ansible.builtin.command:
+        argv:
+          - apt
+          - list
+          - --upgradable
+      environment:
+        LC_ALL: C
+      register: apt_upgradable
+      changed_when: false
+
+    - name: Collect upgrade candidate versions
+      ansible.builtin.set_fact:
+        package_upgrade_candidates: >-
+          {{ package_upgrade_candidates | default({}) | combine({item[0].split('/')[0]: item[1]}) }}
+      loop: >-
+        {{ apt_upgradable.stdout_lines
+           | select('match', apt_upgrade_line_pattern)
+           | map('split')
+           | list }}
+      loop_control:
+        label: "{{ item[0].split('/')[0] }}"
+
+    - name: Print available package upgrades
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }} ({{ ansible_facts.distribution }} {{ ansible_facts.distribution_version }}): {{ item.0 }} {{ ansible_facts.packages[item.0][0].version }} -> {{ item.1 }}"
+      loop: "{{ package_upgrade_candidates | default({}) | dictsort }}"
+      loop_control:
+        label: "{{ item.0 }}"
+      when: (package_upgrade_candidates | default({}) | length) > 0
+
+    - name: Report when no package upgrades are available
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }} ({{ ansible_facts.distribution }} {{ ansible_facts.distribution_version }}): No package upgrades available."
+      when: (package_upgrade_candidates | default({}) | length) == 0
+
+    - name: Save combined package inventory as CSV
+      ansible.builtin.template:
+        src: package-inventory.csv.j2
+        dest: "{{ playbook_dir }}/package-inventory.csv"
+        mode: "0644"
+      delegate_to: localhost
+      become: false
+      run_once: true
+
+    - name: Save per-host package inventory as CSV
+      ansible.builtin.template:
+        src: package-inventory.csv.j2
+        dest: >-
+          {{ playbook_dir }}/package-inventory-{{
+            (hostvars[inventory_hostname].hostname
+             | default(hostvars[inventory_hostname].ansible_facts.hostname, true))
+            | regex_replace('[^A-Za-z0-9._-]', '_')
+          }}.csv
+        mode: "0644"
+      vars:
+        package_report_hosts:
+          - "{{ inventory_hostname }}"
+      delegate_to: localhost
+      become: false
